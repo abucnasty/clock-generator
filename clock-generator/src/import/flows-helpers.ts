@@ -1,7 +1,7 @@
 import { pushTo } from '../common/group-by';
 import { inserterFilterRowStanding, isActiveRequestSection, requestRowStanding } from '../config/chest-filters';
 import { endTypeOf, ofKind, type BuildEntity } from './build-entity';
-import { ITEM_QUALITIES, ItemSet, compareItems, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
+import { ITEM_QUALITIES, ItemMap, ItemSet, compareItems, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { DrillBelts } from './drill-belts';
 import type { BuildGeometry } from './geometry-paths';
 import { reaches } from './inserter-ends';
@@ -282,6 +282,18 @@ export type Found = { how: RecipeHow; recipe: string; via?: ItemRef; quality?: I
 
 
 
+
+/** Keeps what a function gives for a machine or an entity and an item */
+export function memoByItem<K extends string | number, T>(make: (key: K, item: ItemRef) => T): (key: K, item: ItemRef) => T {
+    const kept = new Map<K, ItemMap<{ value: T }>>();
+    return (key, item) => {
+        const by_item = kept.get(key) ?? new ItemMap<{ value: T }>();
+        kept.set(key, by_item);
+        const known = by_item.get(item) ?? { value: make(key, item) };
+        by_item.set(item, known);
+        return known.value;
+    };
+}
 
 export const laneKey = (piece: number, lane: number) => `${piece}:${lane}`;
 

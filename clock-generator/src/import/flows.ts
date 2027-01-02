@@ -16,17 +16,17 @@ import { effectiveBurnerFuels } from './burner-fuels';
 import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
-import { BeltPiece, BuildWorld, PlacedEntity, Point, resultDropOf, tileOf } from './world';
+import { BuildWorld, PlacedEntity, Point, resultDropOf, tileOf } from './world';
 import { DROP_TILE_REACH, SINK_TYPES, reaches } from './inserter-ends';
 import { extractableChestContents, siloIngredients } from './chest-offer';
-import { allowedBurnerFuels, compareText, directFeedsOf, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, recipeItems, requestsOf, resolveInserterFilters, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
+import { PHYSICAL_LANES, allowedBurnerFuels, compareText, directFeedsOf, filterLetsThrough, intersect, laneKey, listOf, memoByItem, mergedOutlet, outsideFeedPaths, own, recipeItems, requestsOf, resolveInserterFilters, sortedOf, splitterLetsThrough, unprovenLanes, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, CircuitSet, DrillRule, DrillTargetRef, FlowsData, FlowsEntry, FlowsInputs, Found, LaneFeed, OreStep, RecyclerFlow, SectionSupplies } from './flows-helpers';
 
 import type { DrillBeltTarget } from './drill-belts';
 import { editorLoaderItems } from "./ee-loader";
 import { solveFlows } from './flows-solve';
 import type { LaneDrops } from './shared-lanes';
-import type { FlowInserter, FlowsSolveContext } from './flows-lanes';
+import { downstreamOf, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
 
 export function flowsOf(
     world: BuildWorld,
@@ -131,7 +131,7 @@ export function flowsOf(
 
     const categoriesOf = (machine: string): Set<string> => new Set(listOf(own(data.crafting_machines, machine)?.crafting_categories));
     /** The recipes of a machine's crafting categories whose one item ingredient is `item` */
-    const furnaceRecipes = (machine: string, item: ItemRef): string[] => {
+    const furnaceRecipes = memoByItem((machine: string, item): string[] => {
         const categories = categoriesOf(machine);
         const found: string[] = [];
         for (const [name, recipe] of Object.entries(data.recipes)) {
@@ -141,7 +141,12 @@ export function flowsOf(
                 && itemsOf(name, "ingredients", item.quality).has(item)) found.push(name);
         }
         return found;
-    };
+    });
+    const smeltsTo = memoByItem((machine: string, item) => furnaceRecipes(machine, item).map(name => itemsOf(name, "results", item.quality)));
+    const couldMake = memoByItem((machine: string, item) => {
+        const categories = categoriesOf(machine);
+        return Object.entries(data.recipes).some(([name, row]) => listOf(row.categories).some(c => categories.has(c)) && itemsOf(name, "results", item.quality).has(item));
+    });
 
     /** A furnace that places its results itself (a recycler) */
     const isRecycler = (name: string) => own(data.crafting_machines, name)?.vector_to_place_result !== undefined;
@@ -346,7 +351,6 @@ export function flowsOf(
     const outlet_of = new Map(read_lines.map(line => [line.first, inputs.settled_outlets?.get(line.first) ?? mergedOutlet(world, line)]));
     const machineFuels = (entity_number: number, machine_name: string): readonly ItemRef[] =>
         effectiveBurnerFuels(listOf(own(data.crafting_machines, machine_name)?.burner_fuels), inputs.machine_fuels?.[entity_number]);
-    const hasStatedFuel = (entity_number: number): boolean => inputs.machine_fuels?.[entity_number] !== undefined;
 
     const line_takers = new Map<number, Inserter[]>();
     const fuel_takers = new Map<number, { piece: number; fuels: ItemRef[] }[]>();
@@ -362,8 +366,8 @@ export function flowsOf(
         pushTo(fuel_takers, line, { piece, fuels });
     }
 
-    const walkLane = (piece: BeltPiece, lane: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false) =>
-        walkBeltLane(world, piece, lane, seen, visit);
+    const walkLane: FlowsSolveContext["walkLane"] = (piece, lane, seen, visit, item) => walkBeltLane(world, piece, lane, seen, visit,
+        item && ((from, next) => splitterLetsThrough(from, reads.get(from.entity_number), next, item)));
 
     const resultDrop = (entity: PlacedEntity) => {
         const vector = entity.prototype === "mining-drill" ? own(data.mining_drills, entity.name)?.vector_to_place_result
@@ -404,18 +408,34 @@ export function flowsOf(
         .map((e) => e.entity_number);
 
     const belt_chest_set = new Set(belt_chests);
+    const fillsChest = (n: number): boolean => world.entity(n)?.kind === "chest" && !requester_stock.has(n) && protoOf(n) !== "infinity-container";
+    const taken_from = new Set(inserters.flatMap(ins => ins.source?.target === "belt" ? [ins.source.entity_number] : []));
+    const drops_onto = new Map(inserters.map(ins => [ins.n, ins]));
+    const dropPiecesUpTo = (answers: ReadonlyMap<string, ItemRef | null>) => memoByItem((n: number, item) => {
+        const { sink, drop, mirror } = drops_onto.get(n)!;
+        const piece = sink?.target === "belt" ? world.piece(sink.entity_number) : undefined;
+        const reached = new Set<number>();
+        if (piece === undefined) return reached;
+        const landing = world.laneOfDrop(drop, piece, mirror), seen = new Set<string>();
+        for (const l of landing ? [landing.line] : PHYSICAL_LANES) walkLane(piece, l, seen, (_, { entity_number }, lane) => {
+            if (answers.has(`lane-item:${line_of_piece.get(entity_number)}:${lane}`)) return false;
+            if (taken_from.has(entity_number)) reached.add(entity_number);
+        }, item);
+        return reached;
+    });
 
-    const solve_ctx: FlowsSolveContext = {
+    const solve_ctx: Omit<FlowsSolveContext, "dropPiecesToAnswers"> = {
         editor_loader_items: editorLoaderItems(world, geometry, reads),
         world, geometry, data, reads, answers, filters, protoOf, isItem, itemsOf, circuit_set,
         whitelist, lets, infinityFilters, slotFilters, hasStatedContents, statedContents, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, incoming, drill_rules, recyclers,
         requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
-        drop_basis, line_takers, fuel_takers, machineFuels, hasStatedFuel, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
+        drop_basis, line_takers, fuel_takers, machineFuels, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
         silo_takers, wired_reach, wired_reach_other, belt_chests, belt_chest_set,
+        fillsChest, dropPieces: dropPiecesUpTo(new Map()), smeltsTo, couldMake, downstream: downstreamOf(world, inserters, recyclers, walkLane),
     };
     const solve = (applied: ReadonlyMap<string, ItemRef | null>, filled: ReadonlyMap<string, ItemRef>, rejected: ReadonlyMap<string, LaneFeedConflict>) =>
-        solveFlows(solve_ctx, applied, filled, rejected);
+        solveFlows({ ...solve_ctx, dropPiecesToAnswers: dropPiecesUpTo(applied) }, applied, filled, rejected);
 
     // an answer counts only for a key that is asked; one answer can make another key appear, so this repeats until none is added.
     // A fill is read from the last run and put on its lane in the next, as an answer is, until the fills it reads are the fills it was given.
