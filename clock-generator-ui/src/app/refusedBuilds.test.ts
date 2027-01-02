@@ -849,7 +849,7 @@ describe('in any order of what the user, the storage and the other tabs do', () 
                     if (ends === null) return;
                     const { config } = page.result.current, build = config._layout?.build;
                     if (build === undefined) return;
-                    const next = layoutForm({ ...build, copies: 1 + pick(50) }, null);
+                    const next = layoutForm({ ...build, setpoint: { ...build.setpoint, copies: 1 + pick(50) } }, null);
                     act(() => { if (page.result.current.commitBuildReplacement(ends.asked, next, () => {}) && ends.known) ends.known.pressed = true; });
                 },
                 theyDelete: () => {
