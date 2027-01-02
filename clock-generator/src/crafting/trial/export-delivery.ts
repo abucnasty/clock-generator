@@ -115,13 +115,13 @@ export function exportShortfallsOfWindowCycle(
     return short;
 }
 
-/** The tolerance of a proven cycle: the items of rounding, as the outputs' (LCM_STABILITY_TOLERANCE) */
-export const PROVEN_CYCLE_TOLERANCE = 1;
+/** The tolerance of a proven cycle, in items: what floating point sums can be off. An item short in it is lost again in every repeat. */
+export const PROVEN_CYCLE_TOLERANCE = 1e-6;
 
 /**
  * Whether an export fell short over bins, given what its fillers delivered in each: short if any bin is more than a hand
  * (the largest of the fillers) under what the consumers take in a bin, or the bins as a whole are more than a hand under,
- * or, when they are a cycle proven to repeat for ever (a shortfall there never ends), more than an item under. Only a
+ * or, when they are a cycle proven to repeat for ever (a shortfall there never ends), under by more than rounding. Only a
  * shortfall counts. Null when it did not fall short.
  */
 export function exportShortfallOfBins(exported: ExportedItem, delivered: readonly number[], bin_ticks: number, proven: boolean): ExportShortfall | null {
@@ -144,7 +144,7 @@ export interface JudgedBins {
     count: number;
     /**
      * The bins are a repeating cycle the run was proven to settle into (see judgeProvenCycle): a shortfall there never
-     * ends, so it is judged to the item, not to a hand
+     * ends, so the whole of it is let off nothing but rounding, not a hand
      */
     proven: boolean;
 }

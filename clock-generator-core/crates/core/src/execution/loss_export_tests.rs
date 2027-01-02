@@ -152,3 +152,20 @@ fn an_export_may_be_short_by_a_hand_of_its_item() {
     let short: Vec<_> = outcome.trials[0].export_shortfalls.iter().map(|it| (it.delivered_per_second, it.expected_per_second)).collect();
     assert_eq!((outcome.recovers, short), (false, vec![(12.0, 12.0)]));
 }
+
+#[test]
+fn an_export_an_item_short_over_a_proven_repeat_does_not_recover() {
+    // the belt gets one hand of 16 plates in each window cycle of a second, and the build repeats with every window cycle
+    for (taken, recovers) in [(17, false), (16, true)] {
+        let mut build = gears_beside_copper();
+        build.config["belts"][0]["lanes"][0]["consumption_per_second"] = json!(taken);
+        let (outcome, dropped) = tried(&build, &json!({"kind": "supply", "item": item(build.supply)}), Some(0.0));
+        let trial = &outcome.trials[0];
+        assert!(trial.judged.proven, "{taken} taken");
+        assert_eq!(trial.judged.ends_in.len(), 1, "{taken} taken");
+        assert_eq!(dropped[dropped.len() - 1] - dropped[dropped.len() - 2], 16.0, "{taken} taken");
+        let short: Vec<_> = trial.export_shortfalls.iter().map(|it| (it.delivered_per_second, it.expected_per_second)).collect();
+        assert_eq!(short, if recovers { vec![] } else { vec![(16.0, 17.0)] });
+        assert_eq!((trial.judged.recovers, outcome.recovers), (recovers, recovers), "{taken} taken");
+    }
+}
