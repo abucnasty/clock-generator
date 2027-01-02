@@ -1,6 +1,5 @@
 import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-cycle';
 import assert from '../../common/assert';
-import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import type { Config, EnableControlOverrideConfig, EnableControlRange } from '../../config';
 import { clock_off_control, type ClockOffControl } from '../../config/outside-supply';
 import { aContainerMayFill } from '../../config/used-up';
@@ -24,7 +23,7 @@ import type { BlueprintGenerationResult, BuildRun, RunOptions, TrialConfig } fro
 import { alwaysEnabledByConfig, clockedByConfig, withInserterClocks } from '../plan/unclocked-run-helpers';
 import { runBuild, seamOptionsOf, trialRunOf, type TrialRun } from '../plan/unclocked-run-build';
 import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder, shiftRangesForCircuitLatency, witnessDeciderBuildOrder, witnessDeciderOrderOn, type ClockSchedule } from '../installation';
-import { ExportedItem, ExportShortfall, exportShortfallsOfRun, exportedItemsOf, JudgedBins } from './export-delivery';
+import { deliveredPerSecondOfRun, ExportedProduct, ExportShortfall, exportShortfallsOfRun, exportedProductsOf, JudgedBins, type ProductRatesOfRun } from './export-delivery';
 import { CIRCUIT_LATENCY_TICKS } from '../../common/rule-constants';
 
 /**
@@ -172,14 +171,25 @@ export function heldOfItem({ held, held_item }: Pick<InserterHandSeries, "held" 
 }
 
 /**
- * The exports that fell short in a run's stock (`exportShortfallsOfRun`), each by what its fillers held of its item. The other
- * hands are not read, and a stock from the core makes a series at its first read. With `wrap`, the last tick stands before the first.
+ * The products that fell short in a run's stock (`exportShortfallsOfRun`), each by what its fillers and takers held of its item.
+ * The other hands are not read, and a stock from the core makes a series at its first read. With `wrap`, the last tick stands
+ * before the first.
  */
-export function exportShortfallsOfStock(exported: readonly ExportedItem[], stock: StockRecording, bins: JudgedBins, wrap: boolean = false): ExportShortfall[] {
-    return exported.flatMap(it => exportShortfallsOfRun([it], new Map(stock.inserters.filter(arm => it.filler_ids.includes(arm.inserter_id)).map(arm => {
-        const held = it.mixed_filler_ids.has(arm.inserter_id) ? heldOfItem(arm, it.item) : arm.held;
+export function exportShortfallsOfStock(exported: readonly ExportedProduct[], stock: StockRecording, bins: JudgedBins, wrap: boolean = false): ExportShortfall[] {
+    return exported.flatMap(it => exportShortfallsOfRun([it], heldOfProduct(it, stock, wrap), bins));
+}
+
+/** What each product's belts got a second over the bins of a run's stock, of one copy (`deliveredPerSecondOfRun`) */
+export function productRatesOfStock(exported: readonly ExportedProduct[], stock: StockRecording, bins: JudgedBins, wrap: boolean = false): ProductRatesOfRun {
+    return exported.map(it => ({ item: it.item, delivered_per_second: deliveredPerSecondOfRun(it, heldOfProduct(it, stock, wrap), bins) }));
+}
+
+/** What the fillers and takers of a product held of its item after each tick, by inserter id */
+function heldOfProduct(it: ExportedProduct, stock: StockRecording, wrap: boolean): Map<string, number[]> {
+    return new Map(stock.inserters.filter(arm => it.filler_ids.includes(arm.inserter_id) || it.taker_ids.includes(arm.inserter_id)).map(arm => {
+        const held = it.mixed_ids.has(arm.inserter_id) ? heldOfItem(arm, it.item) : arm.held;
         return [arm.inserter_id, wrap ? [held[stock.ticks - 1], ...held] : held];
-    })), bins));
+    }));
 }
 
 /**
@@ -198,11 +208,8 @@ export function firstClockSpan(
     if (run.stability_check.fluid_balance !== undefined) return run;
     const measured = run.stability_check.actual_output_items;
     const judged = judgeCounterSpan(measured, run.stability_check.expected_output_items, repeat, LCM_STABILITY_TOLERANCE);
-    const registry = createEntityRegistryFromConfig(config), target = targetItemOf(config.setpoint);
-    const output_ids = new Set(targetMachinesOf(target, registry)
-        .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
     const stock = run.machine_stock!;
-    const exported = exportedItemsOf(registry, output_ids, target.item);
+    const exported = exportedProductsOf(config, createEntityRegistryFromConfig(config));
     const shortfalls = exportShortfallsOfStock(exported, stock,
         { first_tick: 0, bin_ticks: repeat.window_cycle_ticks, ticks: stock.ticks, count: 1, proven: false });
     // This is an observed physical-counter span. Recurrence remains the independent long-run check's judgment.

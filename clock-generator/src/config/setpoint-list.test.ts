@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ConfigSchema } from "./schema";
+import { withSecondStickBelt } from "../../tests/configs/sticks-and-rails";
 
 const item = (name: string) => ({ name, quality: "normal" });
 const gear = item("iron-gear-wheel"), stick = item("iron-stick");
@@ -85,6 +86,20 @@ describe("a configuration with setpoints", () => {
             inserters: [...build().inserters, arm(5, "machine 2", "belt 2"), arm(6, "belt 2", "chest 2")],
         });
         expect(lanesOf(raw).map(it => it.rates)).toEqual([[undefined, 4], [undefined, undefined]]);
+    });
+
+    it("keeps a belt that the build takes the item from where its lane of the item states an infinite end", () => {
+        // machine 1's sticks go half to belt 1, which inserter 3 takes from, and half to belt 2: each belt gets 1 a second
+        expect(lanesOf(withSecondStickBelt()).map(it => it.rates)).toEqual([[1, undefined], [1, undefined]]);
+    });
+
+    it("keeps the first product of the list first where the build takes it back", () => {
+        // machine 3 makes transport belts from gears that inserter 5 takes back off belt 1: the gears are counted net
+        const takes_gears = { machines: [maker(1, gear), maker(2, stick), maker(3, item("transport-belt"))],
+            inserters: [...build().inserters, arm(5, "belt 1", "machine 3"), arm(6, "chest 1", "machine 3")] };
+        const gears_first = listed(takes_gears);
+        expect(parsed(gears_first).setpoint).toMatchObject({ item: gear, items_per_second: 2 });
+        expect(lanesOf(gears_first)).toEqual([{ id: 1, strategy: "export", rates: [undefined, 4] }]);
     });
 
     it("drops a stated infinite end of a lane that gets a rate", () => {

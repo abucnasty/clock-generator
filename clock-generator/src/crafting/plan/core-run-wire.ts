@@ -87,8 +87,8 @@ export function finalHistoryRead(value: unknown): WireFinalHistory {
 }
 
 const wire_shortfall = z.object({
-    belt_id: wire_number, item: wire_item, item_label: z.string(), expected_per_second: wire_number,
-    delivered_per_second: wire_number, inserter_ids: numbers,
+    belt_id: wire_number, belt_ids: numbers.optional(), item: wire_item, item_label: z.string(), expected_per_second: wire_number,
+    delivered_per_second: wire_number, inserter_ids: numbers, taker_ids: numbers.optional(),
 });
 const wire_loss = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("none") }),

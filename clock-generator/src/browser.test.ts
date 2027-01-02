@@ -146,6 +146,7 @@ describe("the light entry", () => {
             "config/splitter-feeds.ts",
             "config/stated-lane.ts",
             "crafting/alternatives/copies-layer-task.ts",
+            "crafting/alternatives/product-status.ts",
             "crafting/alternatives/region-layer-task.ts",
             "crafting/alternatives/staged-capture.ts",
             "crafting/alternatives/takt-witness-task.ts",

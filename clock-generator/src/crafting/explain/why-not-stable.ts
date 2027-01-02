@@ -1,5 +1,6 @@
 import { pushTo } from "../../common/group-by";
 import { itemLabel } from "../../data/item-ref";
+import { MIN_OFF_TARGET } from "../alternatives/product-status";
 /**
  * Why the selected clock does not meet goal 1 (GOALS.md: hold the target rate and get back to it after a loss), in one
  * of the causes below, each told from what the alternatives already carry: no search is added and nothing is generated
@@ -150,9 +151,6 @@ export function whyNotStableClockOf(clock: {
         ...(as_built?.results_taken !== undefined && { results_taken: as_built.results_taken }),
     };
 }
-
-/** A rate this near the target prints as the target at two decimals, so it is told as at the target */
-const MIN_OFF_TARGET = 0.005;
 
 /** A number as the messages print it: at most two decimals, no trailing zeros ("240", "12.5", "0.33") */
 const figure = (value: number) => Number(value.toFixed(2)).toString();
@@ -387,12 +385,23 @@ function outputChestFull(clock: WhyNotStableClock, build: WhyNotStableBuild, nea
     };
 }
 
-/** "Belt 2 gets 73.4 a second of electronic circuit, and 80 a second is taken off it (inserters 16 and 17 fill it)." The game's names of items have no plural. */
+/**
+ * "Belt 2 gets 73.4 a second of electronic circuit, and 80 a second is taken off it (inserters 16 and 17 fill it)." A product on
+ * several belts: "Belts 2 and 3 get ... together, and 80 a second is taken off them (... fill them)." Where the build takes some
+ * back: "This leaves out what the build takes back itself (inserter 6)." The game's names of items have no plural.
+ */
 function exportShortfallSentence(short: ExportShortfall, build: WhyNotStableBuild): string {
-    const named = build.entity_names?.[`belt:${short.belt_id}`];
+    const ids = short.belt_ids ?? [short.belt_id];
+    const belts = ids.map(id => build.entity_names?.[`belt:${id}`]);
     const { got, taken } = exportRateTexts(short);
-    return `${named === undefined ? `Belt ${short.belt_id}` : theName(named)} gets ${got} a second of ${short.item_label}, and ${taken} a second `
-        + `is taken off it (${insertersNamed(short.inserter_ids, build)} fill${short.inserter_ids.length === 1 ? "s" : ""} it).`;
+    const fill = `${insertersNamed(short.inserter_ids, build)} fill${short.inserter_ids.length === 1 ? "s" : ""}`;
+    const back = short.taker_ids === undefined ? "" : ` This leaves out what the build takes back itself (${insertersNamed(short.taker_ids, build)}).`;
+    if (ids.length === 1) {
+        return `${belts[0] === undefined ? `Belt ${short.belt_id}` : theName(belts[0])} gets ${got} a second of ${short.item_label}, and ${taken} a second `
+            + `is taken off it (${fill} it).${back}`;
+    }
+    const named = belts.every((name): name is string => name !== undefined) ? listedNumbers(belts.map(theName)) : `Belts ${listedNumbers(ids.map(String))}`;
+    return `${capitalized(named)} get ${got} a second of ${short.item_label} together, and ${taken} a second is taken off them (${fill} them).${back}`;
 }
 
 /**

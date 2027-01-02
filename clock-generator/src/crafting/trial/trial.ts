@@ -24,6 +24,7 @@ import { timedCheck } from '../run-log/maker-log';
 import { withTickPurpose } from '../run-log/tick-ledger';
 import { AS_BUILT_START_PHASES, buildAsBuiltConfig, quietLogger, withExportedWiring, withRoundedWindows } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, disturbanceTrialOf, longRunOfFreeRunningBuild, startDependenceOf } from './trial-long-run';
+import { product_rates } from './export-delivery';
 import { windowMap, windowsRoundedTo, type ClockSchedule } from "../installation";
 
 
@@ -256,7 +257,9 @@ export function withSettledOutput(
         if (long_run === null) return reported(one_window_cycle);
         // a clock that falls short in the long run is told by that
         const { container_deadlock_risk, ...measured } = as_built;
-        return reported({ ...measured, ...(container_deadlock_risk !== undefined && long_run.keeps_up && { container_deadlock_risk }), actual_output_items: long_run.output_items_per_window_cycle, output_basis: "long-run mean", [clock_run_proof]: long_run.proof });
+        // the rates of the other products over the long run, each marked where that run found it short, for the listed clock alone
+        return reported({ ...measured, ...(container_deadlock_risk !== undefined && long_run.keeps_up && { container_deadlock_risk }), actual_output_items: long_run.output_items_per_window_cycle, output_basis: "long-run mean", [clock_run_proof]: long_run.proof,
+            ...(long_run.product_rates.length > 0 && { [product_rates]: long_run.product_rates }) });
     } catch (error) {
         logger.log(`The long run of a clock that fails its first check could not be made, so it is listed by the one period measured: ${error instanceof Error ? error.message : String(error)}`);
         return reported(one_window_cycle);

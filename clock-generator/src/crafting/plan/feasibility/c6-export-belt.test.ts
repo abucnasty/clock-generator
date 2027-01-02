@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Config } from "../../../config/schema";
 import type { InserterEdge } from "../../../data-types/planner-facts";
 import { toPlannerFacts } from "../../facts/to-planner-facts";
-import { exportedItemsOf } from "../../trial/export-delivery";
+import { exportedProductsOf } from "../../trial/export-delivery";
 import { createEntityRegistryFromConfig } from "../../sequence/config-registry";
 import { validateConfig } from "../../plan/validate-config";
 import { belt, feasibilityOfConfig, infinityChest, inserter, lane } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
@@ -77,8 +77,8 @@ describe("C6: an export an output inserter fills is not refused", () => {
 
     it("the clock's checks hold the seed export to its rate, and the pass has no cut for it: it passes", () => {
         const config = byProduct();
-        expect(exportedItemsOf(createEntityRegistryFromConfig(config), new Set(["inserter:2"]), config.setpoint.item))
-            .toMatchObject([{ belt_number: 2, item: { name: "jellynut-seed" }, items_per_second: 10 }]);
+        expect(exportedProductsOf(config, createEntityRegistryFromConfig(config)))
+            .toMatchObject([{ belt_numbers: [2], item: { name: "jellynut-seed" }, items_per_second: 10 }]);
         const { cuts, issues } = feasibilityOfConfig(config);
         expect(cuts.filter(cut => cut.rule === "C6")).toEqual([]);
         expect(issues).toEqual([]);

@@ -487,7 +487,7 @@ function skeletonsOf(view: BuildView, takes: ReadonlyMap<string, ItemMap<Fractio
     }
 
     // export belts, per belt and item: what consumers outside take off its lanes of the item. The target's own item is
-    // left out, as in `exportedItemsOf` (export-delivery.ts), and so is every other item that an output inserter puts there:
+    // left out, as in `exportedProductsOf` (export-delivery.ts), and so is every other item that an output inserter puts there:
     // the checks of a clock hold it to its rate and name the belt that runs short, but the build has a clock at its target.
     // An output inserter has a terminal edge of the target; an inserter fills a belt with an item where it drops onto the
     // belt and the item is among those it carries
