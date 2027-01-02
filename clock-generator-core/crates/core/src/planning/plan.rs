@@ -15,6 +15,8 @@ use serde_json::Value;
 
 #[path = "output_shares.rs"]
 pub(crate) mod output_shares;
+#[path = "capped_shares.rs"]
+mod capped_shares;
 #[path = "by_product_short.rs"]
 mod by_product_short;
 #[path = "unused_machines.rs"]
@@ -611,6 +613,8 @@ struct Asked {
     placed: Vec<(String, ItemRef, Fraction)>,
     /// Set while the source of a fuel-only inserter is asked: an infinity chest that gives the fuel then asks nothing
     for_fuel: bool,
+    /// Set while the export belts are filled: the cycle in which a machine makes no more than it can (`capped_filler_shares`)
+    export_cycle: Option<Fraction>,
     /// The machine that all of it is for; none for what leaves the build
     taker: Option<String>,
 }
@@ -904,6 +908,49 @@ impl View<'_> {
         if placements.iter().any(|e| self.build.is_drill(&e.entity)) { vec![] } else { placements.iter().map(|e| (e.entity.as_str(), &e.item)).collect() }
     }
 
+    /// outletsOf: how many inserters take the item out of a machine or container and not into a machine, at least 1
+    fn outlets_of(&self, place: &str, item: &ItemRef) -> f64 {
+        self.build.inserters.iter().filter(|a| a.source == place && a.carries(item) && !self.build.is_machine(&a.sink)).count().max(1) as f64
+    }
+
+    /// machineOutletCapacity: the items a second that an inserter can bring straight out of a machine of the item
+    fn machine_outlet_capacity(&self, entity: &str, item: &ItemRef) -> Res<Option<Fraction>> {
+        let From::Machine(key) = self.source_of(entity) else { return Ok(None) };
+        match self.build.machine(key).filter(|m| m.main() == item) {
+            Some(machine) => output_shares::main_product_rate(machine)?.div(&parse(self.outlets_of(key, item))?).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// cappedFillerShares and capacitiesOf (balance-capacity.ts): the hands a cycle of each filler of an export belt, or of
+    /// a container (`from`) that an export belt is filled from, where a machine cannot make an even share; else None
+    fn capped_filler_shares(&self, fillers: &[&String], item: &ItemRef, items: &Fraction, cycle_ticks: &Fraction, from: Option<&str>) -> Res<Option<Vec<(String, Fraction)>>> {
+        if fillers.len() < 2 {
+            return Ok(None);
+        }
+        let outlets = parse(from.map_or(1.0, |place| self.outlets_of(place, item)))?;
+        let mut capacities = Vec::new();
+        for filler in fillers {
+            let mut capacity = self.machine_outlet_capacity(filler, item)?;
+            if let From::Container(c) = self.source_of(filler) {
+                if !self.build.is_constant_supply_of(c, item) {
+                    let mut sum = None;
+                    for edge in self.into(c).filter(|edge| edge.item == *item) {
+                        let part = if edge.via == Via::Inserter { self.machine_outlet_capacity(&edge.entity, item)? } else { None };
+                        let Some(part) = part else { return Ok(None) };
+                        sum = Some(sum.unwrap_or(Fraction::whole(0)).add(&part)?);
+                    }
+                    capacity = match sum { Some(sum) => Some(sum.div(&parse(self.outlets_of(c, item))?)?), None => None };
+                }
+            }
+            let Some(capacity) = capacity else { return Ok(None) };
+            capacities.push(capacity.div(&outlets)?.mul(cycle_ticks)?.div(&parse(60.0)?)?);
+        }
+        let hands = fillers.iter().map(|filler| self.hand_of(filler, item)).collect::<Res<Vec<_>>>()?;
+        Ok(capped_shares::capped_shares(items, &hands, &capacities)?
+            .map(|shares| fillers.iter().map(|filler| filler.to_string()).zip(shares).collect()))
+    }
+
     /// containerFillersOf: item by item, an even share among the inserters that bring the item into the container and the
     /// machines that place it there; the machines of the target are asked for nothing more. Listed inserters are not counted
     /// where the others share the rest: `ask_less_of` takes off once what those bring.
@@ -924,14 +971,27 @@ impl View<'_> {
                 .mul(&self.per_craft_of(machine, None)?)?.div(&self.per_craft_of(machine, Some(item))?)?;
             asked.placed.push((machine.to_string(), (*item).clone(), items));
         }
+        let mut capped = Vec::new();
+        for (item, hands) in taken {
+            capped.push(match &asked.export_cycle {
+                Some(cycle) if placers.is_empty() => {
+                    let sharers: Vec<&String> = fillers.iter().filter(|f| self.carries(f, item) && !closers_of(item).contains(f)).collect();
+                    self.capped_filler_shares(&sharers, item, &hands.mul(&parse(self.hand_of(downstream, item)?)?)?, cycle, Some(container))?
+                }
+                _ => None,
+            });
+        }
         for filler in &fillers {
             let mut items: Vec<(ItemRef, Fraction)> = Vec::new();
             let mut total = parse(0.0)?;
-            for (item, hands) in taken {
+            for ((item, hands), capped) in taken.iter().zip(&capped) {
                 if !self.carries(filler, item) || closers_of(item).contains(&filler) || self.is_listed_output(filler, item) {
                     continue;
                 }
-                let hands = hands.div(&sharing(item)?)?.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(self.hand_of(filler, item)?)?)?;
+                let hands = match capped.iter().flatten().find(|(key, _)| key == filler) {
+                    Some((_, hands)) => *hands,
+                    None => hands.div(&sharing(item)?)?.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(self.hand_of(filler, item)?)?)?,
+                };
                 items.push((item.clone(), hands));
                 total = total.add(&hands)?;
             }
@@ -997,16 +1057,27 @@ impl View<'_> {
         let fillers: Vec<String> = self.fillers(belt).into_iter().filter(|f| included(f)).collect();
         let path = &[belt];
         let closers: Vec<Vec<&String>> = taken.iter().map(|(item, _)| self.ring_closers(fillers.iter().filter(|f| self.carries(f, item)), item, path)).collect();
+        let mut capped = Vec::new();
+        for ((item, hands), closers) in taken.iter().zip(&closers) {
+            let sharers: Vec<&String> = fillers.iter().filter(|f| self.carries(f, item) && !closers.contains(f)).collect();
+            capped.push(match &asked.export_cycle {
+                Some(cycle) => self.capped_filler_shares(&sharers, item, hands, cycle, None)?,
+                None => None,
+            });
+        }
         for filler in &fillers {
             let mut items: Vec<(ItemRef, Fraction)> = Vec::new();
             let mut total = parse(0.0)?;
-            for ((item, hands), closers) in taken.iter().zip(&closers) {
+            for (((item, hands), closers), capped) in taken.iter().zip(&closers).zip(&capped) {
                 let feeds = |filler: &String| self.carries(filler, item) && !closers.contains(&filler);
                 if !feeds(filler) || self.is_listed_output(filler, item) {
                     continue;
                 }
                 let sharing = fillers.iter().filter(|f| feeds(f)).count() as f64;
-                let hands = hands.div(&parse(sharing)?)?.mul(&parse(1.0)?)?.div(&parse(self.hand_of(filler, item)?)?)?;
+                let hands = match capped.iter().flatten().find(|(key, _)| key == filler) {
+                    Some((_, hands)) => *hands,
+                    None => hands.div(&parse(sharing)?)?.mul(&parse(1.0)?)?.div(&parse(self.hand_of(filler, item)?)?)?,
+                };
                 items.push((item.clone(), hands));
                 total = total.add(&hands)?;
             }
@@ -1331,6 +1402,7 @@ fn finish_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ti
     if view.destroyed {
         view.ask_less_of(&mut listing, &mut direct)?;
     }
+    direct.export_cycle = Some(*cycle_ticks);
     for (belt, lanes) in &view.build.belt_lane_exports {
         // the takers of a destroyed item's results that drop onto the belt: what they bring is set, the others share the rest
         let set: Vec<&str> = view.listed_output.iter().flat_map(|(_, takers)| takers).map(String::as_str)
@@ -1359,6 +1431,7 @@ fn finish_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ti
             export_view.export_fillers_of(belt, &consumed, &mut listing, &mut direct, &output_machines, &set)?;
         }
     }
+    direct.export_cycle = None;
     if direct.asked_machines().next().is_none() {
         return Ok(MadeBalance { transfers: listing.0, made: vec![] });
     }
